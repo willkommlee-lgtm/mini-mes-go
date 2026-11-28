@@ -77,12 +77,13 @@ func (p *Postgres) FindRecipeForLot(ctx context.Context, lotID int64) (domain.Re
 }
 
 // SaveScan records a scan and the decision that was made.
-func (p *Postgres) SaveScan(ctx context.Context, e domain.ScanEvent) error {
-	_, err := p.db.Exec(ctx,
-		"INSERT INTO scan_events (lot_id, barcode, result, reason) VALUES ($1, $2, $3, $4)",
+// It returns the event with the id and time the database assigned.
+func (p *Postgres) SaveScan(ctx context.Context, e domain.ScanEvent) (domain.ScanEvent, error) {
+	err := p.db.QueryRow(ctx,
+		"INSERT INTO scan_events (lot_id, barcode, result, reason) VALUES ($1, $2, $3, $4) RETURNING id, scanned_at",
 		e.LotID, e.Barcode, string(e.Result), e.Reason,
-	)
-	return err
+	).Scan(&e.ID, &e.ScannedAt)
+	return e, err
 }
 
 // LotGenealogy lists the materials that were allowed into a lot, oldest first.

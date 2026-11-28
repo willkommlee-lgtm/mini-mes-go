@@ -1,7 +1,8 @@
 // Command api starts the mini-mes-go HTTP server.
 //
-// Day 1: only a health check. The real endpoints (work orders, lots, scans)
-// are added on Day 2 — see README.md for the roadmap.
+// It validates material scans against the lot's recipe (POST /scans),
+// stores every decision in PostgreSQL, publishes scan events to Kafka,
+// and shows which materials went into a lot (GET /lots/{id}/genealogy).
 package main
 
 import (
@@ -17,6 +18,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/willkommlee-lgtm/mini-mes-go/internal/events"
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/store"
 )
 
@@ -45,17 +47,17 @@ func main() {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 
-	scans := &scanHandler{materials: store.NewPostgres(db), logger: logger}
+	kafkaBroker := getenv("KAFKA_BROKER", "localhost:9094")
+	publisher := events.NewPublisher(kafkaBroker, "scan-events")
+	defer publisher.Close()
+
+	scans := &scanHandler{materials: store.NewPostgres(db), events: publisher, logger: logger}
 	mux.HandleFunc("POST /scans", scans.handleScan)
 
 	lots := &lotHandler{genealogy: store.NewPostgres(db), logger: logger}
 	mux.HandleFunc("GET /lots/{id}/genealogy", lots.handleGenealogy)
 
-	// TODO(Day 2): connect to PostgreSQL (DATABASE_URL) and register:
-	//   POST /work-orders, GET /work-orders/{id}
-	//   POST /lots
-	//   POST /scans                -> validate a material barcode (ALLOW / BLOCK)
-	//   GET  /lots/{id}/genealogy  -> which materials went into a lot
+	// TODO: POST /work-orders, GET /work-orders/{id}, POST /lots
 
 	srv := &http.Server{
 		Addr:              addr,
