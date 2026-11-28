@@ -10,8 +10,22 @@ services:
     volumes:
       - ./migrations:/docker-entrypoint-initdb.d:ro
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mes -d mes"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
-  # TODO(Day 3): add the api service (build from a Dockerfile)
+  api:
+    build: .
+    environment:
+      DATABASE_URL: postgres://mes:mes@postgres:5432/mes
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # TODO(Day 4): add Kafka
   # TODO(Day 5): add Prometheus and Grafana
 
