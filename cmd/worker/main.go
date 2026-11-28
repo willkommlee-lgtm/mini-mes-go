@@ -1,4 +1,4 @@
-// Command worker reads scan events from Kafka and processes them.
+// Command worker reads scan events from Kafka and counts material usage per lot.
 package main
 
 import (
@@ -9,9 +9,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/segmentio/kafka-go"
 
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/domain"
+	"github.com/willkommlee-lgtm/mini-mes-go/internal/store"
 )
 
 func main() {
@@ -21,10 +23,27 @@ func main() {
 	if broker == "" {
 		broker = "localhost:9094"
 	}
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://mes:mes@localhost:5432/mes"
+	}
 
 	// Stop cleanly on Ctrl+C or SIGTERM
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Connect to PostgreSQL
+	db, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		logger.Error("invalid database config", "err", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	if err := db.Ping(ctx); err != nil {
+		logger.Error("database not reachable", "err", err)
+		os.Exit(1)
+	}
+	usage := store.NewPostgres(db)
 
 	reader := kafka.NewReader(kafka.ReaderConfig{
 		Brokers: []string{broker},
@@ -54,9 +73,19 @@ func main() {
 			continue
 		}
 
-		// 3. Process it (for now: just log)
-		logger.Info("scan event received",
-			"scan_id", e.ID, "lot_id", e.LotID, "barcode", e.Barcode, "result", e.Result)
+		// 3. Count only materials that were allowed into the mixer
+		if e.Result == domain.ScanAllow {
+			applied, err := usage.RecordUsage(ctx, e)
+			if err != nil {
+				logger.Error("record usage failed", "scan_id", e.ID, "err", err)
+				continue // not committed: Kafka will deliver it again after a restart
+			}
+			if applied {
+				logger.Info("usage recorded", "scan_id", e.ID, "lot_id", e.LotID, "barcode", e.Barcode)
+			} else {
+				logger.Info("duplicate event ignored", "scan_id", e.ID)
+			}
+		}
 
 		// 4. Tell Kafka this message is done
 		if err := reader.CommitMessages(ctx, msg); err != nil {

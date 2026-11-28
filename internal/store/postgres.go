@@ -110,3 +110,41 @@ func (p *Postgres) LotGenealogy(ctx context.Context, lotID int64) ([]domain.Gene
 	}
 	return entries, rows.Err()
 }
+
+// RecordUsage counts one allowed material for a lot.
+// It is idempotent: if the same scan event arrives again, nothing changes.
+// It returns false when the event was already processed.
+func (p *Postgres) RecordUsage(ctx context.Context, e domain.ScanEvent) (bool, error) {
+	tx, err := p.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx) // does nothing after a successful Commit
+
+	// 1. Remember this scan id. If it is already there, this is a duplicate.
+	tag, err := tx.Exec(ctx,
+		"INSERT INTO processed_scans (scan_id) VALUES ($1) ON CONFLICT DO NOTHING",
+		e.ID,
+	)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, nil // duplicate: already counted
+	}
+
+	// 2. Add 1 to the usage of this material in this lot.
+	_, err = tx.Exec(ctx, `
+		INSERT INTO material_usage (lot_id, material_code, scan_count)
+		SELECT $1, code, 1 FROM materials WHERE barcode = $2
+		ON CONFLICT (lot_id, material_code)
+		DO UPDATE SET scan_count = material_usage.scan_count + 1`,
+		e.LotID, e.Barcode,
+	)
+	if err != nil {
+		return false, err
+	}
+
+	// 3. Both changes are saved together, or not at all.
+	return true, tx.Commit(ctx)
+}
