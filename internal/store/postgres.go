@@ -148,3 +148,30 @@ func (p *Postgres) RecordUsage(ctx context.Context, e domain.ScanEvent) (bool, e
 	// 3. Both changes are saved together, or not at all.
 	return true, tx.Commit(ctx)
 }
+
+// CreateWorkOrder inserts a new work order and returns it with the
+// id, status and creation time the database assigned.
+func (p *Postgres) CreateWorkOrder(ctx context.Context, wo domain.WorkOrder) (domain.WorkOrder, error) {
+	err := p.db.QueryRow(ctx,
+		"INSERT INTO work_orders (product, recipe_id, quantity) VALUES ($1, $2, $3) RETURNING id, status, created_at",
+		wo.Product, wo.RecipeID, wo.Quantity,
+	).Scan(&wo.ID, &wo.Status, &wo.CreatedAt)
+	return wo, err
+}
+
+// GetWorkOrder returns one work order by id.
+func (p *Postgres) GetWorkOrder(ctx context.Context, id int64) (domain.WorkOrder, error) {
+	var wo domain.WorkOrder
+	err := p.db.QueryRow(ctx,
+		"SELECT id, product, recipe_id, quantity, status, created_at FROM work_orders WHERE id = $1",
+		id,
+	).Scan(&wo.ID, &wo.Product, &wo.RecipeID, &wo.Quantity, &wo.Status, &wo.CreatedAt)
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.WorkOrder{}, ErrNotFound
+	}
+	if err != nil {
+		return domain.WorkOrder{}, err
+	}
+	return wo, nil
+}
