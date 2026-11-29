@@ -29,6 +29,18 @@ services:
       kafka:
         condition: service_started
 
+  worker:
+    build: .
+    entrypoint: ["/worker"]
+    environment:
+      DATABASE_URL: postgres://mes:mes@postgres:5432/mes
+      KAFKA_BROKER: kafka:9092
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
   kafka:
     image: apache/kafka:3.9.0
     ports:
