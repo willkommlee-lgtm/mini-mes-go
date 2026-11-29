@@ -175,3 +175,13 @@ func (p *Postgres) GetWorkOrder(ctx context.Context, id int64) (domain.WorkOrder
 	}
 	return wo, nil
 }
+
+// CreateLot starts a new production lot for a work order.
+func (p *Postgres) CreateLot(ctx context.Context, workOrderID int64) (domain.Lot, error) {
+	lot := domain.Lot{WorkOrderID: workOrderID}
+	err := p.db.QueryRow(ctx,
+		"INSERT INTO lots (work_order_id) VALUES ($1) RETURNING id, created_at",
+		workOrderID,
+	).Scan(&lot.ID, &lot.CreatedAt)
+	return lot, err
+}

@@ -54,14 +54,13 @@ func main() {
 	scans := &scanHandler{materials: store.NewPostgres(db), events: publisher, logger: logger}
 	mux.HandleFunc("POST /scans", scans.handleScan)
 
-	lots := &lotHandler{genealogy: store.NewPostgres(db), logger: logger}
+	lots := &lotHandler{genealogy: store.NewPostgres(db), lots: store.NewPostgres(db), logger: logger}
 	mux.HandleFunc("GET /lots/{id}/genealogy", lots.handleGenealogy)
+	mux.HandleFunc("POST /lots", lots.handleCreate)
 
 	workOrders := &workOrderHandler{workOrders: store.NewPostgres(db), logger: logger}
 	mux.HandleFunc("POST /work-orders", workOrders.handleCreate)
 	mux.HandleFunc("GET /work-orders/{id}", workOrders.handleGet)
-
-	// TODO: POST /lots
 
 	srv := &http.Server{
 		Addr:              addr,
