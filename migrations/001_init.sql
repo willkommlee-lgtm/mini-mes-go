@@ -52,3 +52,7 @@ INSERT INTO materials (barcode, code, name) VALUES
     ('MAT-0002', 'CB-02',  'Carbon black'),
     ('MAT-0003', 'OIL-03', 'Process oil'),
     ('MAT-9999', 'SI-09',  'Silica (not in Compound-A)');
+
+-- Sample work order and lot so POST /scans works right after setup
+INSERT INTO work_orders (product, recipe_id, quantity) VALUES ('Tire compound A', 1, 100);
+INSERT INTO lots (work_order_id) VALUES (1);
