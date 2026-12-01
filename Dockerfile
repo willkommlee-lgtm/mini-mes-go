@@ -1,5 +1,5 @@
 # ---- Build stage: compile the Go program ----
-FROM golang:1.25 AS build
+FROM golang:1.26 AS build
 WORKDIR /src
 
 # Download dependencies first (cached unless go.mod / go.sum change)

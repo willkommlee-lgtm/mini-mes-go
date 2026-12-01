@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/domain"
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/store"
@@ -46,6 +47,11 @@ type scanHandler struct {
 
 // handleScan handles POST /scans.
 func (h *scanHandler) handleScan(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	defer func() {
+		scanDuration.Observe(time.Since(start).Seconds())
+	}()
+
 	// 1. Read the JSON body into req
 	var req scanRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -94,6 +100,7 @@ func (h *scanHandler) handleScan(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return
 	}
+	scansTotal.WithLabelValues(string(result)).Inc()
 
 	// 6. Publish the event for history and statistics.
 	// The decision is already saved, so a Kafka problem must not stop production.

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/events"
 	"github.com/willkommlee-lgtm/mini-mes-go/internal/store"
@@ -46,6 +47,7 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
+	mux.Handle("GET /metrics", promhttp.Handler())
 
 	kafkaBroker := getenv("KAFKA_BROKER", "localhost:9094")
 	publisher := events.NewPublisher(kafkaBroker, "scan-events")
